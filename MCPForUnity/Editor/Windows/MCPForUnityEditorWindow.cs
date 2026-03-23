@@ -275,6 +275,11 @@ namespace MCPForUnity.Editor.Windows
                     if (connectionSection != null)
                         await connectionSection.VerifyBridgeConnectionAsync();
                 };
+                advancedSection.OnPackageDeployed += () =>
+                {
+                    UpdateVersionLabel();
+                    QueueUpdateCheck();
+                };
                 // Wire up health status updates from Connection to Advanced
                 connectionSection?.SetHealthStatusUpdateCallback((isHealthy, statusText) =>
                     advancedSection?.UpdateHealthStatus(isHealthy, statusText));
@@ -328,6 +333,7 @@ namespace MCPForUnity.Editor.Windows
 
             // Initial updates
             RefreshAllData();
+            QueueUpdateCheck();
         }
 
         private void UpdateVersionLabel()
@@ -376,7 +382,8 @@ namespace MCPForUnity.Editor.Windows
                 var result = MCPServiceLocator.Updates.CheckForUpdate(currentVersion);
                 if (result.CheckSucceeded && result.UpdateAvailable && !string.IsNullOrEmpty(result.LatestVersion))
                 {
-                    updateNotificationText.text = $"Newer version available: v{result.LatestVersion} (current v{currentVersion})";
+                    updateNotificationText.text = $"Update available: v{result.LatestVersion}  (current: v{currentVersion})";
+                    updateNotificationText.tooltip = $"Latest version: v{result.LatestVersion}\nCurrent version: v{currentVersion}";
                     updateNotification.AddToClassList("visible");
                 }
                 else
@@ -512,7 +519,6 @@ namespace MCPForUnity.Editor.Windows
 
             advancedSection?.UpdatePathOverrides();
             clientConfigSection?.RefreshSelectedClient();
-            QueueUpdateCheck();
         }
 
         private void SetupTabs()

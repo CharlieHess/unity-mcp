@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.3",
   "name": "Unity MCP",
-  "version": "9.4.7",
+  "version": "9.6.0",
   "description": "AI-powered Unity Editor automation via MCP - manage GameObjects, scripts, materials, scenes, prefabs, VFX, and run tests",
   "author": {
     "name": "Coplay",
@@ -82,6 +82,10 @@
       "description": "Create, modify, search, and organize Unity assets"
     },
     {
+      "name": "manage_build",
+      "description": "Manage player builds: trigger builds, switch platforms, configure settings, batch builds"
+    },
+    {
       "name": "manage_components",
       "description": "Add, remove, and configure GameObject components"
     },
@@ -94,12 +98,28 @@
       "description": "Create, modify, transform, and delete GameObjects"
     },
     {
+      "name": "manage_camera",
+      "description": "Manage cameras (Unity Camera + Cinemachine) with presets, pipelines, and blending"
+    },
+    {
+      "name": "manage_graphics",
+      "description": "Manage rendering graphics: volumes, post-processing, light baking, rendering stats, pipeline settings, and URP renderer features"
+    },
+    {
       "name": "manage_material",
       "description": "Create and modify Unity materials and shaders"
     },
     {
+      "name": "manage_packages",
+      "description": "Modify Unity packages: install, remove, embed, and configure registries"
+    },
+    {
       "name": "manage_prefabs",
       "description": "Create, instantiate, unpack, and modify prefabs"
+    },
+    {
+      "name": "manage_probuilder",
+      "description": "Create and edit ProBuilder meshes, shapes, and geometry operations"
     },
     {
       "name": "manage_scene",
@@ -156,6 +176,14 @@
     {
       "name": "set_active_instance",
       "description": "Set the active Unity Editor instance for multi-instance workflows"
+    },
+    {
+      "name": "unity_docs",
+      "description": "Fetch Unity documentation (ScriptReference, Manual, package docs)"
+    },
+    {
+      "name": "unity_reflect",
+      "description": "Inspect Unity C# APIs via live reflection"
     },
     {
       "name": "validate_script",

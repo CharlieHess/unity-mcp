@@ -17,11 +17,13 @@ _tool_registry: list[dict[str, Any]] = []
 # Valid group names. ``None`` is also accepted (always-visible meta-tools).
 TOOL_GROUPS: dict[str, str] = {
     "core": "Essential scene, script, asset & editor tools (always on by default)",
+    "docs": "Unity API reflection and documentation lookup",
     "vfx": "Visual effects – VFX Graph, shaders, procedural textures",
     "animation": "Animator control & AnimationClip creation",
     "ui": "UI Toolkit (UXML, USS, UIDocument)",
     "scripting_ext": "ScriptableObject management",
     "testing": "Test runner & async test jobs",
+    "probuilder": "ProBuilder 3D modeling – requires com.unity.probuilder package",
 }
 
 DEFAULT_ENABLED_GROUPS: set[str] = {"core"}

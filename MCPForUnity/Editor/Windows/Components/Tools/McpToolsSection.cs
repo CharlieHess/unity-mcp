@@ -44,6 +44,7 @@ namespace MCPForUnity.Editor.Windows.Components.Tools
             { "ui", "UI Toolkit" },
             { "scripting_ext", "Scripting Extensions" },
             { "testing", "Testing" },
+            { "probuilder", "ProBuilder — Experimental" },
         };
 
         public VisualElement Root { get; }
@@ -203,6 +204,8 @@ namespace MCPForUnity.Editor.Windows.Components.Tools
                 return;
             }
 
+            bool isExperimental = string.Equals(prefsSuffix, "group-probuilder", StringComparison.OrdinalIgnoreCase);
+
             int enabledCount = toolList.Count(t => MCPServiceLocator.ToolDiscovery.IsToolEnabled(t.Name));
 
             // Default foldout state: core is open, others collapsed
@@ -240,6 +243,18 @@ namespace MCPForUnity.Editor.Windows.Components.Tools
             foreach (var tool in toolList)
             {
                 foldout.Add(CreateToolRow(tool));
+            }
+
+            if (isExperimental)
+            {
+                var warning = new HelpBox(
+                    "ProBuilder support is experimental. Mesh editing operations may produce " +
+                    "unexpected results on complex topologies. Always save your scene before " +
+                    "performing destructive operations.",
+                    HelpBoxMessageType.Warning);
+                warning.style.marginTop = 4;
+                warning.style.marginBottom = 2;
+                foldout.Insert(0, warning);
             }
 
             foldoutEntries.Add((foldout, title, toolList));
@@ -304,7 +319,7 @@ namespace MCPForUnity.Editor.Windows.Components.Tools
                 row.Add(parametersLabel);
             }
 
-            if (IsManageSceneTool(tool))
+            if (IsManageCameraTool(tool))
             {
                 row.Add(CreateManageSceneActions());
             }
@@ -575,28 +590,44 @@ namespace MCPForUnity.Editor.Windows.Components.Tools
             var actions = new VisualElement();
             actions.AddToClassList("tool-item-actions");
 
-            var screenshotButton = new Button(OnManageSceneScreenshotClicked)
+            var gameViewButton = new Button(OnManageSceneScreenshotClicked)
             {
-                text = "Capture Screenshot"
+                text = "Game View"
             };
-            screenshotButton.AddToClassList("tool-action-button");
-            screenshotButton.style.marginTop = 4;
-            screenshotButton.tooltip = "Capture a screenshot to Assets/Screenshots via manage_scene.";
+            gameViewButton.AddToClassList("tool-action-button");
+            gameViewButton.style.marginTop = 4;
+            gameViewButton.tooltip = "Capture a game camera screenshot to Assets/Screenshots.";
+
+            var sceneViewButton = new Button(OnSceneViewScreenshotClicked)
+            {
+                text = "Scene View"
+            };
+            sceneViewButton.AddToClassList("tool-action-button");
+            sceneViewButton.style.marginTop = 4;
+            sceneViewButton.style.marginLeft = 4;
+            sceneViewButton.tooltip = "Capture the active Scene View viewport to Assets/Screenshots.";
 
             var multiviewButton = new Button(OnManageSceneMultiviewClicked)
             {
-                text = "Capture Multiview"
+                text = "Multiview"
             };
             multiviewButton.AddToClassList("tool-action-button");
             multiviewButton.style.marginTop = 4;
             multiviewButton.style.marginLeft = 4;
             multiviewButton.tooltip = "Capture a 6-angle contact sheet around the scene centre and save to Assets/Screenshots.";
 
+            var captureLabel = new Label("Capture:");
+            captureLabel.style.marginTop = 6;
+            captureLabel.style.unityFontStyleAndWeight = UnityEngine.FontStyle.Normal;
+
             var row = new VisualElement();
             row.style.flexDirection = FlexDirection.Row;
-            row.Add(screenshotButton);
+            row.style.flexWrap = Wrap.Wrap;
+            row.Add(gameViewButton);
+            row.Add(sceneViewButton);
             row.Add(multiviewButton);
 
+            actions.Add(captureLabel);
             actions.Add(row);
             return actions;
         }
@@ -671,6 +702,30 @@ namespace MCPForUnity.Editor.Windows.Components.Tools
             }
         }
 
+        private void OnSceneViewScreenshotClicked()
+        {
+            try
+            {
+                var response = ManageScene.ExecuteSceneViewScreenshot();
+                if (response is SuccessResponse success && !string.IsNullOrWhiteSpace(success.Message))
+                {
+                    McpLog.Info(success.Message);
+                }
+                else if (response is ErrorResponse error && !string.IsNullOrWhiteSpace(error.Error))
+                {
+                    McpLog.Error(error.Error);
+                }
+                else
+                {
+                    McpLog.Info("Scene View screenshot capture requested.");
+                }
+            }
+            catch (Exception ex)
+            {
+                McpLog.Error($"Failed to capture Scene View screenshot: {ex.Message}");
+            }
+        }
+
         private void OnManageSceneMultiviewClicked()
         {
             try
@@ -718,6 +773,8 @@ namespace MCPForUnity.Editor.Windows.Components.Tools
         }
 
         private static bool IsManageSceneTool(ToolMetadata tool) => string.Equals(tool?.Name, "manage_scene", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsManageCameraTool(ToolMetadata tool) => string.Equals(tool?.Name, "manage_camera", StringComparison.OrdinalIgnoreCase);
 
         private static bool IsBatchExecuteTool(ToolMetadata tool) => string.Equals(tool?.Name, "batch_execute", StringComparison.OrdinalIgnoreCase);
 
