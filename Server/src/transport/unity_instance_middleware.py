@@ -141,9 +141,10 @@ class UnityInstanceMiddleware(Middleware):
                 for session_info in sessions.values():
                     project = getattr(session_info, "project", None) or "Unknown"
                     hash_value = getattr(session_info, "hash", None)
+                    instance_id = getattr(session_info, "instance_id", None)
                     if hash_value:
                         results.append(SimpleNamespace(
-                            id=f"{project}@{hash_value}",
+                            id=instance_id or f"{project}@{hash_value}",
                             hash=hash_value,
                             name=project,
                         ))

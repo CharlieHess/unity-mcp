@@ -50,6 +50,7 @@ async def unity_instances(ctx: Context) -> dict[str, Any]:
             for session_id, session_info in sessions.items():
                 project = session_info.project
                 project_hash = session_info.hash
+                instance_id = session_info.instance_id or f"{project}@{project_hash}"
 
                 if not project or not project_hash:
                     raise ValueError(
@@ -57,9 +58,10 @@ async def unity_instances(ctx: Context) -> dict[str, Any]:
                     )
 
                 instances.append({
-                    "id": f"{project}@{project_hash}",
+                    "id": instance_id,
                     "name": project,
                     "hash": project_hash,
+                    "path": session_info.project_path,
                     "unity_version": session_info.unity_version,
                     "connected_at": session_info.connected_at,
                     "session_id": session_id,

@@ -152,6 +152,10 @@ async def infer_single_instance_id(ctx: Context) -> str | None:
                 sessions_data, "sessions") else {}
             if isinstance(sessions, dict) and len(sessions) == 1:
                 session = next(iter(sessions.values()))
+                instance_id = getattr(session, "instance_id", None)
+                if instance_id:
+                    return instance_id
+
                 project = getattr(session, "project", None)
                 project_hash = getattr(session, "hash", None)
                 if project and project_hash:

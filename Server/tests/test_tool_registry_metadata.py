@@ -1,6 +1,7 @@
 import inspect
 
 import pytest
+from mcp.types import ToolAnnotations
 
 from services.registry import get_registered_tools, mcp_for_unity_tool
 import services.registry.tool_registry as tool_registry_module
@@ -79,3 +80,14 @@ def test_tool_registry_rejects_invalid_unity_target_values():
         @mcp_for_unity_tool(unity_target=123)  # type: ignore[arg-type]
         def _invalid_non_string_target_tool():
             return None
+
+
+def test_run_tests_not_marked_destructive():
+    import services.tools.run_tests  # noqa: F401
+
+    registered_tools = get_registered_tools()
+    tool_info = next(item for item in registered_tools if item["name"] == "run_tests")
+    annotations = tool_info["kwargs"]["annotations"]
+
+    assert isinstance(annotations, ToolAnnotations)
+    assert annotations.destructiveHint is False

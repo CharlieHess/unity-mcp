@@ -16,7 +16,7 @@ from starlette.websockets import WebSocket, WebSocketState
 from core.config import config
 from core.constants import API_KEY_HEADER
 from models.models import MCPResponse
-from transport.plugin_registry import PluginRegistry
+from transport.plugin_registry import PluginRegistry, extract_instance_key
 from services.api_key_service import ApiKeyService
 
 if TYPE_CHECKING:
@@ -351,6 +351,8 @@ class PluginHub(WebSocketEndpoint):
                     hash=session.project_hash,
                     unity_version=session.unity_version,
                     connected_at=session.connected_at.isoformat(),
+                    instance_id=session.instance_id,
+                    project_path=session.project_path,
                 )
                 for session_id, session in sessions.items()
             }
@@ -359,14 +361,14 @@ class PluginHub(WebSocketEndpoint):
     @classmethod
     async def get_tools_for_project(
         cls,
-        project_hash: str,
+        project_ref: str,
         user_id: str | None = None,
     ) -> list[Any]:
-        """Retrieve tools registered for an active project hash."""
+        """Retrieve tools registered for an active project reference."""
         if cls._registry is None:
             return []
 
-        session_id = await cls._registry.get_session_id_by_hash(project_hash, user_id=user_id)
+        session_id = await cls._resolve_project_session_id(project_ref, user_id=user_id)
         if not session_id:
             return []
 
@@ -379,15 +381,15 @@ class PluginHub(WebSocketEndpoint):
     @classmethod
     async def get_tool_definition(
         cls,
-        project_hash: str,
+        project_ref: str,
         tool_name: str,
         user_id: str | None = None,
     ) -> Any | None:
-        """Retrieve a specific tool definition for an active project hash."""
+        """Retrieve a specific tool definition for an active project reference."""
         if cls._registry is None:
             return None
 
-        session_id = await cls._registry.get_session_id_by_hash(project_hash, user_id=user_id)
+        session_id = await cls._resolve_project_session_id(project_ref, user_id=user_id)
         if not session_id:
             return None
 
@@ -396,6 +398,29 @@ class PluginHub(WebSocketEndpoint):
             return None
 
         return session.tools.get(tool_name)
+
+    @classmethod
+    async def _resolve_project_session_id(
+        cls,
+        project_ref: str,
+        user_id: str | None = None,
+    ) -> str | None:
+        if cls._registry is None or not project_ref:
+            return None
+
+        session_id = await cls._registry.get_session_id_by_instance(project_ref, user_id=user_id)
+        if session_id:
+            return session_id
+
+        instance_key = extract_instance_key(project_ref)
+        if not instance_key:
+            return None
+
+        session_id = await cls._registry.get_session_id_by_instance(instance_key, user_id=user_id)
+        if session_id:
+            return session_id
+
+        return await cls._registry.get_session_id_by_hash(instance_key, user_id=user_id)
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -872,31 +897,30 @@ class PluginHub(WebSocketEndpoint):
         retry_ms = float(getattr(config, "reload_retry_ms", 250))
         sleep_seconds = max(0.05, min(0.25, retry_ms / 1000.0))
 
-        # Allow callers to provide either just the hash or Name@hash
-        target_hash: str | None = None
-        if unity_instance:
-            if "@" in unity_instance:
-                _, _, suffix = unity_instance.rpartition("@")
-                target_hash = suffix or None
-            else:
-                target_hash = unity_instance
+        target_instance = unity_instance.strip() if unity_instance else None
 
         async def _try_once() -> tuple[str | None, int, bool]:
             explicit_required = config.http_remote_hosted
+            sessions = await cls._registry.list_sessions(user_id=user_id)
             # Prefer a specific Unity instance if one was requested
-            if target_hash:
-                # In remote-hosted mode with user_id, use user-scoped lookup
-                if config.http_remote_hosted and user_id:
-                    session_id = await cls._registry.get_session_id_by_hash(target_hash, user_id)
-                    sessions = await cls._registry.list_sessions(user_id=user_id)
-                else:
-                    session_id = await cls._registry.get_session_id_by_hash(target_hash)
-                    sessions = await cls._registry.list_sessions(user_id=user_id)
+            if target_instance:
+                session_id = await cls._resolve_project_session_id(target_instance, user_id=user_id)
+                if session_id:
+                    return session_id, len(sessions), explicit_required
+
+                instance_key = extract_instance_key(target_instance)
+                if instance_key:
+                    matching_sessions = await cls._registry.get_session_ids_by_hash(instance_key, user_id=user_id)
+                    if len(matching_sessions) > 1:
+                        raise InstanceSelectionRequiredError(
+                            "Multiple Unity instances share that project hash. "
+                            "Use the exact instance id from mcpforunity://instances."
+                        )
+
                 return session_id, len(sessions), explicit_required
 
             # No target provided: determine if we can auto-select
             # In remote-hosted mode, filter sessions by user_id
-            sessions = await cls._registry.list_sessions(user_id=user_id)
             count = len(sessions)
             if count == 0:
                 return None, count, explicit_required
@@ -916,10 +940,10 @@ class PluginHub(WebSocketEndpoint):
         # If there is no active plugin yet (e.g., Unity starting up or reloading),
         # wait politely for a session to appear before surfacing an error.
         while session_id is None and time.monotonic() < deadline:
-            if not target_hash and session_count > 1:
+            if not target_instance and session_count > 1:
                 raise InstanceSelectionRequiredError(
                     InstanceSelectionRequiredError._MULTIPLE_INSTANCES)
-            if session_id is None and explicit_required and not target_hash and session_count > 0:
+            if session_id is None and explicit_required and not target_instance and session_count > 0:
                 raise InstanceSelectionRequiredError()
             if wait_started is None:
                 wait_started = time.monotonic()
@@ -937,11 +961,11 @@ class PluginHub(WebSocketEndpoint):
                 time.monotonic() - wait_started,
                 unity_instance or "default",
             )
-        if session_id is None and not target_hash and session_count > 1:
+        if session_id is None and not target_instance and session_count > 1:
             raise InstanceSelectionRequiredError(
                 InstanceSelectionRequiredError._MULTIPLE_INSTANCES)
 
-        if session_id is None and explicit_required and not target_hash and session_count > 0:
+        if session_id is None and explicit_required and not target_instance and session_count > 0:
             raise InstanceSelectionRequiredError()
 
         if session_id is None:

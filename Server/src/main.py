@@ -32,6 +32,7 @@ from contextlib import asynccontextmanager
 import os
 import threading
 import time
+from http import HTTPStatus
 from typing import AsyncIterator, Any
 from urllib.parse import urlparse
 
@@ -87,6 +88,42 @@ logging.basicConfig(
     force=True    # Ensure our handler replaces any prior stdout handlers
 )
 logger = logging.getLogger("mcp-for-unity-server")
+
+
+def _relax_streamable_http_accept_validation() -> None:
+    try:
+        from mcp.server.streamable_http import StreamableHTTPServerTransport
+    except Exception:
+        logger.debug("Failed to import streamable HTTP transport for accept-header patch", exc_info=True)
+        return
+
+    async def _validate_accept_header(self, request: Request, scope, send) -> bool:
+        has_json, has_sse = self._check_accept_headers(request)
+        if self.is_json_response_enabled:
+            if not has_json:
+                response = self._create_error_response(
+                    "Not Acceptable: Client must accept application/json",
+                    HTTPStatus.NOT_ACCEPTABLE,
+                )
+                await response(scope, request.receive, send)
+                return False
+
+            return True
+
+        if not (has_json or has_sse):
+            response = self._create_error_response(
+                "Not Acceptable: Client must accept application/json or text/event-stream",
+                HTTPStatus.NOT_ACCEPTABLE,
+            )
+            await response(scope, request.receive, send)
+            return False
+
+        return True
+
+    StreamableHTTPServerTransport._validate_accept_header = _validate_accept_header
+
+
+_relax_streamable_http_accept_validation()
 
 # Also write logs to a rotating file so logs are available when launched via stdio
 try:
@@ -492,7 +529,11 @@ def create_mcp_server(project_scoped_tools: bool) -> FastMCP:
                 if unity_instance:
                     # Try to match by hash or project name
                     for sid, details in sessions.sessions.items():
-                        if details.hash == instance_hash or details.project in (instance_name, unity_instance):
+                        if (
+                            getattr(details, "instance_id", None) == unity_instance
+                            or details.hash == instance_hash
+                            or details.project in (instance_name, unity_instance)
+                        ):
                             session_id = sid
                             session_details = details
                             break
@@ -557,8 +598,11 @@ def create_mcp_server(project_scoped_tools: bool) -> FastMCP:
 
                     # Prefer a concrete hash for project-scoped tools.
                     unity_instance_hint = unity_instance
-                    if session_details and session_details.hash:
-                        unity_instance_hint = session_details.hash
+                    if session_details:
+                        unity_instance_hint = (
+                            getattr(session_details, "instance_id", None)
+                            or session_details.hash
+                        )
 
                     project_id = resolve_project_id_for_unity_instance(
                         unity_instance_hint)
@@ -592,8 +636,10 @@ def create_mcp_server(project_scoped_tools: bool) -> FastMCP:
                 for session_id, details in sessions.sessions.items():
                     instances.append({
                         "session_id": session_id,
+                        "instance_id": details.instance_id,
                         "project": details.project,
                         "hash": details.hash,
+                        "project_path": details.project_path,
                         "unity_version": details.unity_version,
                         "connected_at": details.connected_at,
                     })
@@ -620,7 +666,11 @@ def create_mcp_server(project_scoped_tools: bool) -> FastMCP:
                 if unity_instance:
                     # Try to match by hash or project name
                     for _, details in sessions.sessions.items():
-                        if details.hash == instance_hash or details.project in (instance_name, unity_instance):
+                        if (
+                            getattr(details, "instance_id", None) == unity_instance
+                            or details.hash == instance_hash
+                            or details.project in (instance_name, unity_instance)
+                        ):
                             session_details = details
                             break
                     if not session_details:
@@ -636,8 +686,11 @@ def create_mcp_server(project_scoped_tools: bool) -> FastMCP:
                     session_details = next(iter(sessions.sessions.values()))
 
                 unity_instance_hint = unity_instance
-                if session_details and session_details.hash:
-                    unity_instance_hint = session_details.hash
+                if session_details:
+                    unity_instance_hint = (
+                        getattr(session_details, "instance_id", None)
+                        or session_details.hash
+                    )
 
                 project_id = resolve_project_id_for_unity_instance(
                     unity_instance_hint)

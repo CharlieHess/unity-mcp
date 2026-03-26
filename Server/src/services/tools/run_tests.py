@@ -17,6 +17,7 @@ from services.tools.preflight import preflight
 import transport.unity_transport as unity_transport
 from transport.legacy.unity_connection import async_send_command_with_retry
 from transport.plugin_hub import PluginHub
+from transport.plugin_registry import extract_instance_key
 from utils.focus_nudge import nudge_unity_focus, should_nudge, reset_nudge_backoff
 
 logger = logging.getLogger(__name__)
@@ -42,15 +43,13 @@ async def _get_unity_project_path(unity_instance: str | None) -> str | None:
         if not registry:
             return None
 
-        # Parse Name@hash format if present (middleware stores instances as "Name@hash")
-        target_hash = unity_instance
-        if "@" in target_hash:
-            _, _, target_hash = target_hash.rpartition("@")
-        if not target_hash:
-            return None
+        session_id = await registry.get_session_id_by_instance(unity_instance)
+        if session_id is None:
+            target_key = extract_instance_key(unity_instance)
+            if not target_key:
+                return None
 
-        # Get session by hash
-        session_id = await registry.get_session_id_by_hash(target_hash)
+            session_id = await registry.get_session_id_by_hash(target_key)
         if not session_id:
             return None
 
@@ -148,7 +147,7 @@ class GetTestJobResponse(MCPResponse):
     description="Starts a Unity test run asynchronously and returns a job_id immediately. Poll with get_test_job for progress.",
     annotations=ToolAnnotations(
         title="Run Tests",
-        destructiveHint=True,
+        destructiveHint=False,
     ),
 )
 async def run_tests(

@@ -82,7 +82,7 @@ async def set_active_instance(
             hash_value = session.hash
             if not hash_value:
                 continue
-            inst_id = f"{project}@{hash_value}"
+            inst_id = session.instance_id or f"{project}@{hash_value}"
             instances.append(SimpleNamespace(
                 id=inst_id,
                 hash=hash_value,
